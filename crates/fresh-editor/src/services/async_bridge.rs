@@ -631,7 +631,7 @@ pub enum LspServerStatus {
 /// - No locks needed in main loop (channel handles synchronization)
 #[derive(Clone)]
 pub struct AsyncBridge {
-    sender: mpsc::Sender<AsyncMessage>,
+    sender: BridgeSender,
     // Receiver wrapped in Arc<Mutex<>> to allow cloning
     receiver: std::sync::Arc<std::sync::Mutex<mpsc::Receiver<AsyncMessage>>>,
 }
@@ -706,6 +706,52 @@ pub fn drain_wake_fd(fd: std::os::fd::RawFd) {
     while unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
 }
 
+/// End the main loop's wait for input (see [`WakePipe`]). A no-op where
+/// there is no wake pipe: the loop then finds messages on its next tick.
+fn wake_main_loop() {
+    #[cfg(unix)]
+    if let Some(pipe) = wake_pipe() {
+        pipe.wake();
+    }
+}
+
+/// The sending half of an [`AsyncBridge`]: queues a message and wakes the
+/// main loop, so the message is handled now rather than when the loop's
+/// wait for input next times out.
+///
+/// The loop waits up to 50 ms when it has no frame to draw. Before every
+/// send woke it, an LSP reply that arrived during that wait sat in the
+/// channel until it ended: a completion popup csharp-ls answered in a few
+/// milliseconds showed 54-62 ms after it was asked for, and hover,
+/// go-to-definition, diagnostics and plugin process results waited the same
+/// way. Waking in the one type every sender holds means no sender can
+/// forget to.
+#[derive(Clone, Debug)]
+pub struct BridgeSender(mpsc::Sender<AsyncMessage>);
+
+impl BridgeSender {
+    /// A sender onto a channel the test reads itself (blocking `recv`,
+    /// which [`AsyncBridge::try_recv_all`] doesn't offer).
+    #[cfg(test)]
+    pub(crate) fn for_test(tx: mpsc::Sender<AsyncMessage>) -> Self {
+        Self(tx)
+    }
+
+    /// Queue `msg` for the main loop and wake it. Fails only when the
+    /// bridge's receiver is gone (the editor is shutting down).
+    // The same result `mpsc::Sender::send` returns, so every caller written
+    // against the plain sender keeps working; the error only ever happens at
+    // shutdown, so its size costs nothing.
+    #[allow(clippy::result_large_err)]
+    pub fn send(&self, msg: AsyncMessage) -> Result<(), mpsc::SendError<AsyncMessage>> {
+        self.0.send(msg)?;
+        // After the send: the loop empties the pipe before it reads the
+        // channel, so this wake can't be consumed ahead of the message.
+        wake_main_loop();
+        Ok(())
+    }
+}
+
 impl AsyncBridge {
     /// Create a new async bridge with an unbounded channel
     ///
@@ -716,22 +762,16 @@ impl AsyncBridge {
     pub fn new() -> Self {
         let (sender, receiver) = mpsc::channel();
         Self {
-            sender,
+            sender: BridgeSender(sender),
             receiver: std::sync::Arc::new(std::sync::Mutex::new(receiver)),
         }
     }
 
-    /// End the main loop's wait for input now, so what was just sent is
-    /// handled without waiting for a key or the wait's timeout. Call it
-    /// after sending: the loop reads the channel after it empties the pipe.
-    ///
-    /// For senders whose messages should show at once (a terminal's
-    /// output); everything else is picked up on the loop's next tick.
+    /// End the main loop's wait for input now. Every
+    /// [`BridgeSender::send`] already does this; call it directly only to
+    /// wake the loop without sending anything.
     pub fn wake(&self) {
-        #[cfg(unix)]
-        if let Some(pipe) = wake_pipe() {
-            pipe.wake();
-        }
+        wake_main_loop();
     }
 
     /// The descriptor [`Self::wake`] makes readable (the same for every
@@ -749,7 +789,9 @@ impl AsyncBridge {
     /// - Cloned freely (cheap Arc internally)
     /// - Sent to async tasks
     /// - Stored in LspClient instances
-    pub fn sender(&self) -> mpsc::Sender<AsyncMessage> {
+    ///
+    /// Each send wakes the main loop (see [`BridgeSender`]).
+    pub fn sender(&self) -> BridgeSender {
         self.sender.clone()
     }
 
@@ -803,6 +845,38 @@ mod tests {
         drain_wake_fd(fd);
         // (Other tests in this process may wake it too, so "drained" is not
         // asserted as "stays unreadable".)
+    }
+
+    /// Any message sent through a bridge ends the main loop's wait. Only
+    /// terminal output used to: an LSP reply that arrived while the loop
+    /// waited out its 50 ms idle timeout sat in the channel until it ended,
+    /// which put a completion popup 54-62 ms after it was asked for.
+    ///
+    /// Under nextest each test is its own process, so nothing else can wake
+    /// the pipe between the drain and the send.
+    #[cfg(unix)]
+    #[test]
+    fn sending_a_message_wakes_the_main_loop() {
+        use std::time::Duration;
+        let bridge = AsyncBridge::new();
+        let fd = bridge.wake_fd().expect("a wake pipe");
+        drain_wake_fd(fd);
+
+        bridge
+            .sender()
+            .send(AsyncMessage::LspInitialized {
+                language: "csharp".to_string(),
+                server_name: "test".to_string(),
+                capabilities: Default::default(),
+            })
+            .unwrap();
+
+        let ready = crate::services::fd_wait::wait_readable(&[fd], Duration::from_millis(1000))
+            .unwrap()
+            .readable(0);
+        assert!(ready, "a sent message must wake the main loop");
+        drain_wake_fd(fd);
+        assert_eq!(bridge.try_recv_all().len(), 1);
     }
 
     #[test]

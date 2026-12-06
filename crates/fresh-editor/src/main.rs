@@ -7243,8 +7243,9 @@ fn run_event_loop(
     // `services::tty_input`), not crossterm — this is what prevents mouse
     // reports from leaking into focused terminals (#2745).
     let mut reader = fresh::services::tty_input::TtyReader::new();
-    // With no frame owed, a terminal's output ends the wait for input, so it
-    // is drawn at once (`TtyReader::poll_or_wake`).
+    // With no frame owed, any background message (a terminal's output, an LSP
+    // reply) ends the wait for input, so it
+    // is handled at once (`TtyReader::poll_or_wake`).
     reader.wake_on(editor.async_bridge().and_then(|b| b.wake_fd()));
     run_event_loop_common(
         editor,
@@ -7381,8 +7382,9 @@ fn run_event_loop(
     // `services::tty_input`), not crossterm — this is what prevents mouse
     // reports from leaking into focused terminals (#2745).
     let mut reader = fresh::services::tty_input::TtyReader::new();
-    // With no frame owed, a terminal's output ends the wait for input, so it
-    // is drawn at once (`TtyReader::poll_or_wake`).
+    // With no frame owed, any background message (a terminal's output, an LSP
+    // reply) ends the wait for input, so it
+    // is handled at once (`TtyReader::poll_or_wake`).
     reader.wake_on(editor.async_bridge().and_then(|b| b.wake_fd()));
     run_event_loop_common(
         editor,
@@ -7468,7 +7470,7 @@ fn run_event_loop_common<F>(
     mut poll_event: F,
 ) -> AnyhowResult<()>
 where
-    // The flag: whether a terminal's output may end the wait (see
+    // The flag: whether a background message may end the wait (see
     // `TtyReader::poll_or_wake`).
     F: FnMut(Duration, bool) -> AnyhowResult<Option<InputEvent>>,
 {
@@ -7700,8 +7702,9 @@ where
             if editor.holds_launch_frames() {
                 timeout = LAUNCH_HOLD_POLL;
             }
-            // With no frame owed, a terminal's output ends the wait, so it
-            // is drawn now rather than at the next key or the timeout. With
+            // With no frame owed, a background message (a terminal's output,
+            // an LSP reply) ends the wait, so it
+            // is handled now rather than at the next key or the timeout. With
             // one owed, the wait is the frame budget's anyway.
             poll_event(timeout, !needs_render)?
         };

@@ -281,7 +281,7 @@ impl TtyReader {
 
     /// The descriptor [`Self::poll_or_wake`] also waits on: an
     /// [`AsyncBridge::wake_fd`](crate::services::async_bridge::AsyncBridge::wake_fd),
-    /// which a terminal's output makes readable.
+    /// which every message sent through a bridge makes readable.
     pub fn wake_on(&mut self, fd: Option<RawFd>) {
         self.wake_fd = fd;
     }
@@ -432,7 +432,8 @@ impl TtyReader {
     /// [`Self::poll`], but a wake (see [`Self::wake_on`]) also ends the wait:
     /// it returns no event, having emptied the wake descriptor, and the
     /// caller's loop reads its channels next. For a loop with no frame owed:
-    /// a terminal's output is then drawn at once rather than at the next key
+    /// a terminal's output or an LSP reply is then handled at once rather
+    /// than at the next key
     /// or the timeout. A loop that already owes a frame waits out its frame
     /// budget with [`Self::poll`] instead: waking on every chunk of a
     /// streaming program's output would only spin it.
