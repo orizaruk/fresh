@@ -1763,6 +1763,8 @@
   "settings.field.editor.resume_in_terminal_desc": "Trong terminal có thể mở lại chương trình trong các tab sau khi khởi động lại (giao thức OSC 7577 Program Resume), cho nó biết cách đưa Fresh trở lại: cùng không gian làm việc, tệp hoặc daemon. Không có tác dụng ở terminal khác. Mặc định: true",
   "settings.field.editor.smooth_scroll": "Cuộn mượt",
   "settings.field.editor.smooth_scroll_desc": "Cuộn mỗi nấc con lăn từng dòng một thay vì nhảy. Terminal chậm sẽ quay về kiểu nhảy. Cần bật `animations`.",
+  "settings.field.editor.frame_rate": "Tốc độ khung hình",
+  "settings.field.editor.frame_rate_desc": "Số khung hình tối đa được vẽ mỗi giây khi có thứ đang chuyển động (cuộn bằng con lăn, giữ phím, hiệu ứng động). Đặt theo màn hình tần số quét cao (120, 144) để cuộn mượt hơn, đổi lại tốn thêm CPU và dữ liệu xuất ra terminal. Giới hạn trong khoảng 30–240. Mặc định: 60",
   "settings.field.editor.snapshot_interval": "Chu kỳ snapshot",
   "settings.field.editor.snapshot_interval_desc": "Số lần chỉnh sửa giữa các snapshot của lịch sử hoàn tác.",
   "settings.field.editor.status_bar": "Thanh trạng thái",

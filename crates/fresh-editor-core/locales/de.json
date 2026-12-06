@@ -1770,6 +1770,8 @@
   "settings.field.editor.resume_in_terminal_desc": "In einem Terminal, das die Programme seiner Tabs nach einem Neustart wieder öffnen kann (Protokoll OSC 7577 Program Resume), mitteilen, wie Fresh zurückkommt: derselbe Arbeitsbereich, dieselben Dateien oder derselbe Daemon. In anderen Terminals ohne Wirkung. Standard: true",
   "settings.field.editor.smooth_scroll": "Sanftes Scrollen",
   "settings.field.editor.smooth_scroll_desc": "Bei einer Mausrad-Raste Zeile für Zeile scrollen statt zu springen. Langsame Terminals springen stattdessen. Erfordert, dass `animations` aktiviert ist.",
+  "settings.field.editor.frame_rate": "Bildrate",
+  "settings.field.editor.frame_rate_desc": "Höchstzahl gezeichneter Bilder pro Sekunde, während sich etwas bewegt (Scrollen mit dem Mausrad, gehaltene Tasten, Animationen). Auf die Bildwiederholrate eines schnellen Bildschirms (120, 144) setzen für sanfteres Scrollen, auf Kosten von mehr CPU-Last und Terminalausgabe. Begrenzt auf 30–240. Standard: 60",
   "settings.field.editor.snapshot_interval": "Snapshot-Intervall",
   "settings.field.editor.snapshot_interval_desc": "Bearbeitungen zwischen Snapshots des Rückgängig-Verlaufs.",
   "settings.field.editor.status_bar": "Statusleiste",

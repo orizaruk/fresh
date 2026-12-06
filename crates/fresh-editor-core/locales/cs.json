@@ -1777,6 +1777,8 @@
   "settings.field.editor.resume_in_terminal_desc": "V terminálu, který po restartu umí znovu otevřít programy svých karet (protokol OSC 7577 Program Resume), mu sdělit, jak Fresh vrátit: stejný pracovní prostor, soubory nebo démona. V jiných terminálech nemá vliv. Výchozí: true",
   "settings.field.editor.smooth_scroll": "Plynulé posouvání",
   "settings.field.editor.smooth_scroll_desc": "Posouvat krok kolečka po jednom řádku místo skoku. Na pomalých terminálech se posouvá skokem. Vyžaduje zapnuté `animations`.",
+  "settings.field.editor.frame_rate": "Snímková frekvence",
+  "settings.field.editor.frame_rate_desc": "Nejvyšší počet snímků za sekundu, když se něco pohybuje (posouvání kolečkem, držené klávesy, animace). Nastavte podle displeje s vysokou obnovovací frekvencí (120, 144) pro plynulejší posouvání, za cenu vyššího vytížení CPU a většího výstupu do terminálu. Omezeno na 30–240. Výchozí: 60",
   "settings.field.editor.snapshot_interval": "Interval snímků",
   "settings.field.editor.snapshot_interval_desc": "Počet úprav mezi snímky historie vrácení zpět.",
   "settings.field.editor.status_bar": "Stavový řádek",

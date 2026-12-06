@@ -1763,6 +1763,8 @@
   "settings.field.editor.resume_in_terminal_desc": "再起動後にタブのプログラムを開き直せるターミナル（OSC 7577 Program Resume プロトコル）で、Fresh を戻す方法（同じワークスペース、ファイル、またはデーモン）を伝えます。他のターミナルでは効果はありません。既定値: true",
   "settings.field.editor.smooth_scroll": "スムーズスクロール",
   "settings.field.editor.smooth_scroll_desc": "ホイール 1 ノッチ分を一度に移動せず、1 行ずつスクロールします。低速なターミナルでは一度に移動する動作に戻ります。`animations` がオンである必要があります。",
+  "settings.field.editor.frame_rate": "フレームレート",
+  "settings.field.editor.frame_rate_desc": "何かが動いている間（ホイールスクロール、キーの長押し、アニメーション）に1秒あたり描画する最大フレーム数。高リフレッシュレートのディスプレイ（120、144）に合わせるとスクロールがより滑らかになりますが、CPU使用量と端末への出力が増えます。30〜240に制限されます。デフォルト: 60",
   "settings.field.editor.snapshot_interval": "スナップショット間隔",
   "settings.field.editor.snapshot_interval_desc": "元に戻す履歴のスナップショットを取る間隔（編集回数）。",
   "settings.field.editor.status_bar": "ステータスバー",

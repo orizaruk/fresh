@@ -48,6 +48,7 @@
       "$ref": "#/$defs/EditorConfig",
       "default": {
         "animations": true,
+        "frame_rate": 60,
         "cursor_jump_animation": true,
         "viewport_edge_fade": true,
         "line_numbers": true,
@@ -445,6 +446,14 @@
           "description": "Enable UI animations (tab-switch slides, dashboard, drag-and-drop move previews, plugin effects).\nTurn off for a fully static UI, e.g. on slow terminals or over SSH.",
           "type": "boolean",
           "default": true,
+          "x-section": "Display"
+        },
+        "frame_rate": {
+          "description": "Most frames drawn per second while something is moving (wheel\nscrolling, held keys, animations). Match a high-refresh display (120,\n144) for smoother scrolling, at the cost of more CPU and terminal\noutput. Clamped to 30–240. Default: 60",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 60,
           "x-section": "Display"
         },
         "cursor_jump_animation": {

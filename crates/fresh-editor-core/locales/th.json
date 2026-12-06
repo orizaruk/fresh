@@ -1763,6 +1763,8 @@
   "settings.field.editor.resume_in_terminal_desc": "ในเทอร์มินัลที่เปิดโปรแกรมในแท็บของตนอีกครั้งได้หลังรีสตาร์ต (โปรโตคอล OSC 7577 Program Resume) ให้แจ้งวิธีนำ Fresh กลับมา: พื้นที่ทำงาน ไฟล์ หรือดีมอนเดิม ไม่มีผลในเทอร์มินัลอื่น ค่าเริ่มต้น: true",
   "settings.field.editor.smooth_scroll": "เลื่อนแบบนุ่มนวล",
   "settings.field.editor.smooth_scroll_desc": "เลื่อนทีละบรรทัดเมื่อหมุนล้อเมาส์หนึ่งขั้นแทนการกระโดด เทอร์มินัลที่ช้าจะกลับไปใช้การกระโดด ต้องเปิด `animations`",
+  "settings.field.editor.frame_rate": "อัตราเฟรม",
+  "settings.field.editor.frame_rate_desc": "จำนวนเฟรมสูงสุดที่วาดต่อวินาทีขณะมีสิ่งเคลื่อนไหว (การเลื่อนด้วยล้อเมาส์ การกดปุ่มค้าง แอนิเมชัน) ตั้งให้ตรงกับจอที่มีอัตรารีเฟรชสูง (120, 144) เพื่อการเลื่อนที่นุ่มนวลขึ้น แลกกับการใช้ CPU และเอาต์พุตไปยังเทอร์มินัลที่มากขึ้น จำกัดไว้ที่ 30–240 ค่าเริ่มต้น: 60",
   "settings.field.editor.snapshot_interval": "รอบสแนปช็อต",
   "settings.field.editor.snapshot_interval_desc": "จำนวนการแก้ไขระหว่างสแนปช็อตของประวัติการเลิกทำแต่ละครั้ง",
   "settings.field.editor.status_bar": "แถบสถานะ",

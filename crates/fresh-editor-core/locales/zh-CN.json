@@ -1763,6 +1763,8 @@
   "settings.field.editor.resume_in_terminal_desc": "在能于重启后重新打开标签页中程序的终端里（OSC 7577 Program Resume 协议），告诉它如何恢复 Fresh：相同的工作区、文件或守护进程。在其他终端中无效。默认值：true",
   "settings.field.editor.smooth_scroll": "平滑滚动",
   "settings.field.editor.smooth_scroll_desc": "滚轮每滚动一格时逐行滚动，而不是直接跳转。在较慢的终端上会退回为跳转。需要开启 `animations`。",
+  "settings.field.editor.frame_rate": "帧率",
+  "settings.field.editor.frame_rate_desc": "有内容在移动时（滚轮滚动、按住按键、动画）每秒最多绘制的帧数。设为高刷新率显示器的数值（120、144）可使滚动更平滑，但会占用更多 CPU 和终端输出。限制在 30–240 之间。默认值：60",
   "settings.field.editor.snapshot_interval": "快照间隔",
   "settings.field.editor.snapshot_interval_desc": "每隔多少次编辑创建一个撤销历史快照。",
   "settings.field.editor.status_bar": "状态栏",

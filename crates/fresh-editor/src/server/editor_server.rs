@@ -325,7 +325,6 @@ impl EditorServer {
         let mut next_client_id = 1u64;
         let mut needs_render = true;
         let mut last_render = Instant::now();
-        const FRAME_DURATION: Duration = Duration::from_millis(16); // 60fps
 
         // Poll every 5ms for a second after any activity, so replies to a
         // keystroke land promptly; once idle, once a frame.
@@ -345,6 +344,17 @@ impl EditorServer {
         self.start_web_bridge()?;
 
         loop {
+            // The `frame_rate` setting, read each pass so a change applies at
+            // once. Before an editor exists, the default.
+            let frame_duration = self.editor.as_ref().map_or_else(
+                || {
+                    crate::config::EditorConfig::frame_interval_for(
+                        crate::config::EditorConfig::DEFAULT_FRAME_RATE,
+                    )
+                },
+                |editor| editor.config().editor.frame_interval(),
+            );
+
             // Check for shutdown
             if self.shutdown.load(Ordering::SeqCst) {
                 tracing::info!("Shutdown requested");
@@ -609,7 +619,7 @@ impl EditorServer {
                     }
                 }
 
-                // Active animations force a render every FRAME_DURATION so
+                // Active animations force a render every frame interval so
                 // the slide settles on its own. Without this the loop only
                 // ticks when an external event (input, resize, async
                 // message) flips `needs_render`, so under tmux a buffer
@@ -662,10 +672,10 @@ impl EditorServer {
             // Render and broadcast if needed. (Whether a frame was drawn is
             // read by the web push below.)
             #[cfg_attr(not(feature = "web"), allow(unused_variables))]
-            let drew_frame = if needs_render && last_render.elapsed() >= FRAME_DURATION {
+            let drew_frame = if needs_render && last_render.elapsed() >= frame_duration {
                 // The budget runs from the frame's start, as in the
-                // in-process loop: a frame every FRAME_DURATION, not every
-                // FRAME_DURATION plus the time one takes.
+                // in-process loop: a frame every frame interval, not every
+                // frame interval plus the time one takes.
                 last_render = Instant::now();
                 let drew = self.render_and_broadcast()?;
                 needs_render = false;
@@ -694,11 +704,11 @@ impl EditorServer {
             let mut wait = if last_activity.elapsed() < ACTIVE_WINDOW {
                 ACTIVE_POLL
             } else {
-                FRAME_DURATION
+                frame_duration
             };
             if let Some(deadline) = periodic_deadline {
                 // A deadline already due waits for the frame it owes, not 0.
-                let until_frame = FRAME_DURATION.saturating_sub(last_render.elapsed());
+                let until_frame = frame_duration.saturating_sub(last_render.elapsed());
                 wait = wait.min(
                     deadline
                         .saturating_duration_since(Instant::now())

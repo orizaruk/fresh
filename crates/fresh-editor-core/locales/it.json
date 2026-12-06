@@ -1770,6 +1770,8 @@
   "settings.field.editor.resume_in_terminal_desc": "In un terminale che sa riaprire i programmi delle sue schede dopo un riavvio (protocollo OSC 7577 Program Resume), indica come riportare Fresh: stessa area di lavoro, stessi file o stesso demone. Nessun effetto negli altri terminali. Predefinito: true",
   "settings.field.editor.smooth_scroll": "Scorrimento fluido",
   "settings.field.editor.smooth_scroll_desc": "Scorre uno scatto della rotellina una riga alla volta invece di saltare. Sui terminali lenti torna al salto. Richiede `animations` attivo.",
+  "settings.field.editor.frame_rate": "Frequenza fotogrammi",
+  "settings.field.editor.frame_rate_desc": "Numero massimo di fotogrammi disegnati al secondo mentre qualcosa si muove (scorrimento con la rotellina, tasti tenuti premuti, animazioni). Impostala su un display ad alta frequenza (120, 144) per uno scorrimento più fluido, al costo di più CPU e più output verso il terminale. Limitata a 30–240. Predefinito: 60",
   "settings.field.editor.snapshot_interval": "Intervallo snapshot",
   "settings.field.editor.snapshot_interval_desc": "Modifiche tra uno snapshot e l'altro della cronologia di annullamento.",
   "settings.field.editor.status_bar": "Barra di stato",

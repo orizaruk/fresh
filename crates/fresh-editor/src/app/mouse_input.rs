@@ -22,12 +22,6 @@ use std::time::{Duration, Instant};
 /// [`PAN_COLUMNS`]: crate::widgets::render::PAN_COLUMNS
 const WHEEL_COLUMNS: i32 = crate::widgets::render::PAN_COLUMNS;
 
-/// How long one line of a smoothed wheel gesture is meant to take.
-/// Roughly a frame at 60Hz, so a three-line notch walks across about
-/// three frames — enough to read as a slide rather than a jump, and
-/// short enough that the view never feels behind the wheel.
-const SMOOTH_SCROLL_LINE: Duration = Duration::from_millis(16);
-
 /// How often a drag resting past a list's edge scrolls it another step
 /// (`fresh_ui::Ui::drag_autoscroll`). Slow enough to stop on the row wanted,
 /// fast enough to cross a long list; the tree makes the step bigger the
@@ -539,9 +533,19 @@ impl Editor {
 
     /// When the next owed line comes due, for the loop's wait.
     pub fn pending_wheel_scroll_deadline(&self) -> Option<Instant> {
+        let line = self.smooth_scroll_line();
         self.pending_wheel_scroll
             .as_ref()
-            .map(|pending| pending.last_step + SMOOTH_SCROLL_LINE)
+            .map(|pending| pending.last_step + line)
+    }
+
+    /// How long one line of a smoothed wheel gesture is meant to take: one
+    /// frame (the `frame_rate` setting), so a three-line notch walks across
+    /// three frames — enough to read as a slide rather than a jump, and
+    /// short enough that the view never feels behind the wheel. A faster
+    /// frame rate makes the slide both quicker and finer.
+    fn smooth_scroll_line(&self) -> Duration {
+        self.config.editor.frame_interval()
     }
 
     /// Hand the surface under the pointer however many lines a
@@ -549,12 +553,13 @@ impl Editor {
     /// before layout, so the lines land in the frame about to be
     /// painted.
     pub(crate) fn step_pending_wheel_scroll(&mut self) {
+        let line = self.smooth_scroll_line();
         let Some(pending) = self.pending_wheel_scroll.as_mut() else {
             return;
         };
         let due = lines_to_deliver(
             pending.last_step.elapsed(),
-            SMOOTH_SCROLL_LINE,
+            line,
             pending.remaining,
             pending.max_backlog,
         );
@@ -565,7 +570,7 @@ impl Editor {
         pending.remaining -= due;
         // Advance by what was delivered rather than to now, so a late
         // frame does not push the rest of the walk back with it.
-        pending.last_step += SMOOTH_SCROLL_LINE * due;
+        pending.last_step += line * due;
         if pending.remaining == 0 {
             self.pending_wheel_scroll = None;
         }
@@ -1086,8 +1091,11 @@ impl Editor {
 
 #[cfg(test)]
 mod smooth_scroll_tests {
-    use super::{lines_due, lines_to_deliver, SMOOTH_SCROLL_LINE};
+    use super::{lines_due, lines_to_deliver};
     use std::time::Duration;
+
+    /// One line's share of a walk, about a frame at 60 fps.
+    const SMOOTH_SCROLL_LINE: Duration = Duration::from_millis(16);
 
     /// The walk is paced by the clock: a line comes due once its share
     /// of time has passed, and not before.

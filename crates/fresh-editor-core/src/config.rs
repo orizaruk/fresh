@@ -1139,6 +1139,14 @@ pub struct EditorConfig {
     #[schemars(extend("x-section" = "Display"))]
     pub animations: bool,
 
+    /// Most frames drawn per second while something is moving (wheel
+    /// scrolling, held keys, animations). Match a high-refresh display (120,
+    /// 144) for smoother scrolling, at the cost of more CPU and terminal
+    /// output. Clamped to 30–240. Default: 60
+    #[serde(default = "default_frame_rate")]
+    #[schemars(extend("x-section" = "Display"))]
+    pub frame_rate: u32,
+
     /// Show a trail animation when the cursor jumps far (search, go-to-definition,
     /// pane switch). Needs `animations` on.
     #[serde(default = "default_true")]
@@ -1735,6 +1743,11 @@ fn default_read_concurrency() -> usize {
     64
 }
 
+/// Frames per second the editor draws at most, unless configured.
+fn default_frame_rate() -> u32 {
+    EditorConfig::DEFAULT_FRAME_RATE
+}
+
 fn default_true() -> bool {
     true
 }
@@ -1807,6 +1820,31 @@ fn default_file_tree_poll_interval() -> u64 {
     3000 // 3 seconds between directory mtime checks
 }
 
+impl EditorConfig {
+    /// Lowest and highest `frame_rate` honoured: below 30 the UI visibly
+    /// stutters, and above 240 no display refreshes fast enough to show it.
+    pub const FRAME_RATE_RANGE: std::ops::RangeInclusive<u32> = 30..=240;
+
+    /// `frame_rate` when it is not configured.
+    pub const DEFAULT_FRAME_RATE: u32 = 60;
+
+    /// The shortest time between two frames: one second over `frame_rate`,
+    /// clamped to [`Self::FRAME_RATE_RANGE`]. A wheel scroll's walk also
+    /// moves one line per frame interval.
+    pub fn frame_interval(&self) -> std::time::Duration {
+        Self::frame_interval_for(self.frame_rate)
+    }
+
+    /// [`Self::frame_interval`] for a `frame_rate` of `fps`.
+    pub fn frame_interval_for(fps: u32) -> std::time::Duration {
+        let fps = fps.clamp(
+            *Self::FRAME_RATE_RANGE.start(),
+            *Self::FRAME_RATE_RANGE.end(),
+        );
+        std::time::Duration::from_micros(1_000_000 / u64::from(fps))
+    }
+}
+
 impl Default for EditorConfig {
     fn default() -> Self {
         Self {
@@ -1851,6 +1889,7 @@ impl Default for EditorConfig {
             highlight_context_bytes: default_highlight_context_bytes(),
             mouse_wheel_scroll_lines: default_mouse_wheel_scroll_lines(),
             smooth_scroll: true,
+            frame_rate: default_frame_rate(),
             mouse_hover_enabled: default_mouse_hover_enabled(),
             mouse_hover_delay_ms: default_mouse_hover_delay(),
             double_click_time_ms: default_double_click_time(),
@@ -8984,6 +9023,36 @@ mod tests {
         .unwrap();
         assert_eq!(cfg.tree_indicator_collapsed, "▸");
         assert_eq!(cfg.tree_indicator_expanded, "▾");
+    }
+
+    /// `frame_rate` sets the shortest time between frames: one second over
+    /// it, so 120 halves the default's interval for a 120 Hz display.
+    #[test]
+    fn frame_rate_sets_the_frame_interval() {
+        use std::time::Duration;
+        let default = EditorConfig::default();
+        assert_eq!(default.frame_rate, 60);
+        assert_eq!(default.frame_interval(), Duration::from_micros(16_666));
+
+        let cfg: Config = serde_json::from_str(r#"{"editor":{"frame_rate":120}}"#).unwrap();
+        assert_eq!(cfg.editor.frame_rate, 120);
+        assert_eq!(cfg.editor.frame_interval(), Duration::from_micros(8_333));
+    }
+
+    /// Out-of-range rates are clamped rather than honoured: 0 would divide
+    /// by zero, and thousands would spin the loop for frames no display
+    /// can show.
+    #[test]
+    fn frame_rate_is_clamped() {
+        use std::time::Duration;
+        assert_eq!(
+            EditorConfig::frame_interval_for(0),
+            Duration::from_micros(33_333)
+        );
+        assert_eq!(
+            EditorConfig::frame_interval_for(10_000),
+            Duration::from_micros(4_166)
+        );
     }
 
     #[test]

@@ -7476,7 +7476,6 @@ where
 {
     use std::time::Instant;
 
-    const FRAME_DURATION: Duration = Duration::from_millis(16); // 60fps
     const LAUNCH_HOLD_POLL: Duration = Duration::from_millis(1);
     let mut last_render = Instant::now();
     // When the last frame *began*. A periodic deadline at or before it has
@@ -7495,6 +7494,10 @@ where
     let mut cell_size_read: Option<(Instant, ratatui::layout::Size)> = None;
 
     loop {
+        // The shortest time between frames, from the `frame_rate` setting.
+        // Read each pass, so changing the setting applies at once.
+        let frame_duration = editor.config().editor.frame_interval();
+
         // Apply any nested-forward requests (file/dir opens from a `fresh`
         // run inside an embedded terminal) before housekeeping, so the
         // queued opens are drained by `editor_tick` on this same iteration.
@@ -7540,11 +7543,11 @@ where
         if editor.take_suspend_request() {
             handle_suspend_request(editor, terminal_modes)?;
             needs_render = true;
-            last_render = Instant::now() - FRAME_DURATION;
+            last_render = Instant::now() - frame_duration;
             continue;
         }
 
-        // Active animations force a render every FRAME_DURATION.
+        // Active animations force a render every frame interval.
         // Same for an in-flight LSP `$/progress` — the status-bar
         // spinner is wall-clock-derived (see
         // `lsp_status::compose_lsp_status`) and needs a periodic
@@ -7591,7 +7594,7 @@ where
         }
 
         let frame_due = needs_render
-            && last_render.elapsed() >= FRAME_DURATION
+            && last_render.elapsed() >= frame_duration
             && !editor.should_suppress_render()
             && !editor.holds_launch_frames();
         // Input that has already arrived goes into the frame about to be
@@ -7603,7 +7606,7 @@ where
         // coming holds it back by one frame at most.
         let holding_for_input = if frame_due {
             let since = *frame_due_since.get_or_insert_with(Instant::now);
-            let may_hold = since.elapsed() < FRAME_DURATION;
+            let may_hold = since.elapsed() < frame_duration;
             if may_hold && pending_event.is_none() {
                 pending_event = poll_event(Duration::ZERO, false)?;
             }
@@ -7652,7 +7655,7 @@ where
                 tracing::trace!(target: "paste_timing", "render: {}ms (paste_pending=false)", r0.elapsed().as_millis());
             }
             // The budget runs from the frame's start: frames come every
-            // FRAME_DURATION, not every FRAME_DURATION plus the time one takes
+            // frame interval, not every frame interval plus the time one takes
             // to draw (16 + 4 ms capped a terminal program's updates at ~45 a
             // second where it made 55).
             last_render = r0;
@@ -7663,7 +7666,7 @@ where
             Some(e)
         } else {
             let mut timeout = if needs_render {
-                FRAME_DURATION.saturating_sub(last_render.elapsed())
+                frame_duration.saturating_sub(last_render.elapsed())
             } else {
                 Duration::from_millis(50)
             };
@@ -7677,7 +7680,7 @@ where
             // the 150 ms of every occurrence-highlight debounce, i.e. after
             // every cursor move onto a word. Mirrors the daemon loop.
             if let Some(deadline) = periodic_deadline(editor, last_render_started) {
-                let until_next_frame = FRAME_DURATION.saturating_sub(last_render.elapsed());
+                let until_next_frame = frame_duration.saturating_sub(last_render.elapsed());
                 let until_deadline = deadline.saturating_duration_since(Instant::now());
                 timeout = timeout.min(until_deadline.max(until_next_frame));
             }

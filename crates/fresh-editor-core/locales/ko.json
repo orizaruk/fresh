@@ -1763,6 +1763,8 @@
   "settings.field.editor.resume_in_terminal_desc": "재시작 후 탭의 프로그램을 다시 열 수 있는 터미널(OSC 7577 Program Resume 프로토콜)에 Fresh를 되돌리는 방법(같은 작업 공간, 파일 또는 데몬)을 알립니다. 다른 터미널에서는 효과가 없습니다. 기본값: true",
   "settings.field.editor.smooth_scroll": "부드러운 스크롤",
   "settings.field.editor.smooth_scroll_desc": "휠 한 칸을 한 번에 건너뛰지 않고 한 줄씩 스크롤합니다. 느린 터미널에서는 한 번에 건너뜁니다. `animations`가 켜져 있어야 합니다.",
+  "settings.field.editor.frame_rate": "프레임 속도",
+  "settings.field.editor.frame_rate_desc": "무언가 움직이는 동안(휠 스크롤, 누르고 있는 키, 애니메이션) 초당 그리는 최대 프레임 수입니다. 고주사율 디스플레이(120, 144)에 맞추면 스크롤이 더 부드러워지지만 CPU 사용량과 터미널 출력이 늘어납니다. 30–240으로 제한됩니다. 기본값: 60",
   "settings.field.editor.snapshot_interval": "스냅샷 간격",
   "settings.field.editor.snapshot_interval_desc": "실행 취소 기록 스냅샷 사이의 편집 횟수입니다.",
   "settings.field.editor.status_bar": "상태 표시줄",

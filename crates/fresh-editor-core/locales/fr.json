@@ -1770,6 +1770,8 @@
   "settings.field.editor.resume_in_terminal_desc": "Dans un terminal capable de rouvrir les programmes de ses onglets après un redémarrage (protocole OSC 7577 Program Resume), lui indiquer comment rouvrir Fresh : même espace de travail, mêmes fichiers ou même démon. Sans effet dans les autres terminaux. Par défaut : true",
   "settings.field.editor.smooth_scroll": "Défilement fluide",
   "settings.field.editor.smooth_scroll_desc": "Faire défiler un cran de molette ligne par ligne au lieu de sauter d'un coup. Sur les terminaux lents, le défilement saute d'un coup. Nécessite `animations` activé.",
+  "settings.field.editor.frame_rate": "Fréquence d'images",
+  "settings.field.editor.frame_rate_desc": "Nombre maximal d'images dessinées par seconde pendant un mouvement (défilement à la molette, touches maintenues, animations). Réglez-la sur un écran à haute fréquence (120, 144) pour un défilement plus fluide, au prix de plus de CPU et de sortie vers le terminal. Limitée à 30–240. Par défaut : 60",
   "settings.field.editor.snapshot_interval": "Intervalle des instantanés",
   "settings.field.editor.snapshot_interval_desc": "Nombre de modifications entre deux instantanés de l'historique d'annulation.",
   "settings.field.editor.status_bar": "Barre d'état",

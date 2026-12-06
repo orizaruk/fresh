@@ -1770,6 +1770,8 @@
   "settings.field.editor.resume_in_terminal_desc": "En un terminal capaz de reabrir los programas de sus pestañas tras reiniciarse (protocolo OSC 7577 Program Resume), indicarle cómo volver a abrir Fresh: el mismo espacio de trabajo, archivos o demonio. No tiene efecto en otros terminales. Predeterminado: true",
   "settings.field.editor.smooth_scroll": "Desplazamiento suave",
   "settings.field.editor.smooth_scroll_desc": "Desplazar cada paso de la rueda línea a línea en lugar de saltar. En terminales lentos se vuelve al salto. Requiere `animations` activado.",
+  "settings.field.editor.frame_rate": "Velocidad de fotogramas",
+  "settings.field.editor.frame_rate_desc": "Máximo de fotogramas dibujados por segundo mientras algo se mueve (desplazamiento con la rueda, teclas mantenidas, animaciones). Ajústelo a una pantalla de alta frecuencia (120, 144) para un desplazamiento más suave, a costa de más CPU y más salida al terminal. Limitado a 30–240. Predeterminado: 60",
   "settings.field.editor.snapshot_interval": "Intervalo de instantáneas",
   "settings.field.editor.snapshot_interval_desc": "Ediciones entre instantáneas del historial de deshacer.",
   "settings.field.editor.status_bar": "Barra de estado",

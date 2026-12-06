@@ -1770,6 +1770,8 @@
   "settings.field.editor.resume_in_terminal_desc": "Em um terminal que consegue reabrir os programas das suas abas após reiniciar (protocolo OSC 7577 Program Resume), informar como trazer o Fresh de volta: o mesmo espaço de trabalho, arquivos ou daemon. Sem efeito em outros terminais. Padrão: true",
   "settings.field.editor.smooth_scroll": "Rolagem suave",
   "settings.field.editor.smooth_scroll_desc": "Rola um passo da roda uma linha por vez, em vez de saltar. Terminais lentos voltam ao salto. Requer `animations` ativado.",
+  "settings.field.editor.frame_rate": "Taxa de quadros",
+  "settings.field.editor.frame_rate_desc": "Máximo de quadros desenhados por segundo enquanto algo se move (rolagem com a roda, teclas mantidas pressionadas, animações). Ajuste para uma tela de alta taxa de atualização (120, 144) para uma rolagem mais suave, ao custo de mais CPU e mais saída para o terminal. Limitada a 30–240. Padrão: 60",
   "settings.field.editor.snapshot_interval": "Intervalo de snapshots",
   "settings.field.editor.snapshot_interval_desc": "Edições entre snapshots do histórico de desfazer.",
   "settings.field.editor.status_bar": "Barra de status",

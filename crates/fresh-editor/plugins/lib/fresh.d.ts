@@ -4456,6 +4456,15 @@ interface EditorConfig {
 		*/
 		animations?: boolean;
 		/**
+		* Most frames drawn per second while something is moving (wheel
+		* scrolling, held keys, animations). Match a high-refresh display (120,
+		* 144) for smoother scrolling, at the cost of more CPU and terminal
+		* output. Clamped to 30–240. Default: 60
+		*
+		* Default: `60`
+		*/
+		frame_rate?: number;
+		/**
 		* Show a trail animation when the cursor jumps far (search, go-to-definition,
 		* pane switch). Needs `animations` on.
 		*
