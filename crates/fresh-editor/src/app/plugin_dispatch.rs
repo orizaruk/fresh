@@ -7258,10 +7258,20 @@ impl Editor {
         tracing::info!("Plugin setting LSP root URI for {}: {}", language, uri);
         match uri.parse::<lsp_types::Uri>() {
             Ok(parsed_uri) => {
+                let file_path = self
+                    .active_window()
+                    .buffer_metadata
+                    .get(&self.active_buffer())
+                    .and_then(|meta| meta.file_path().cloned());
                 let __active_id = self.active_window;
                 if let Some(lsp) = self.windows.get_mut(&__active_id).map(|w| &mut w.lsp) {
-                    let restarted = lsp.set_language_root_uri(&language, parsed_uri);
-                    if restarted {
+                    let needs_restart = lsp.set_language_root_uri(&language, parsed_uri);
+                    if needs_restart {
+                        // Restart on the new root and re-send didOpen for the
+                        // language's buffers, as a manual restart does.
+                        if lsp.restart_on_new_root(&language, file_path.as_deref()) {
+                            self.reopen_buffers_for_language(&language);
+                        }
                         self.active_window_mut().status_message = Some(format!(
                             "LSP root updated for {} (restarting server)",
                             language

@@ -377,6 +377,9 @@ pub struct ServerHandle {
     pub feature_filter: FeatureFilter,
     /// Capabilities reported by this server during initialization.
     pub capabilities: ServerCapabilitySummary,
+    /// Workspace root this server was initialized with. A plugin setting the
+    /// same root again must not restart it.
+    pub root_uri: Option<Uri>,
 }
 
 impl ServerHandle {
@@ -880,28 +883,57 @@ impl LspManager {
     ///
     /// This allows plugins to specify project roots for specific languages.
     /// For example, a C# plugin can set the root to the directory containing .csproj.
-    /// Returns true if an existing server was restarted with the new root.
+    ///
+    /// Returns true if a server for this language is running on a different
+    /// root; the caller must then call [`Self::restart_on_new_root`] and
+    /// re-open the language's buffers. A server already on `uri` is left
+    /// alone: the C# plugin sets the root on every file open, usually to the
+    /// root the server was just started with.
     pub fn set_language_root_uri(&mut self, language: &str, uri: Uri) -> bool {
         tracing::info!("Setting root URI for {}: {}", language, uri.as_str());
         self.per_language_root_uris
             .insert(language.to_string(), uri.clone());
 
-        // If there's an existing server for this language, restart it with the new root
-        if self
+        let needs_restart = self
             .handles
             .iter()
-            .any(|sh| sh.handle.scope().accepts(language))
-        {
+            .filter(|sh| !sh.handle.scope().is_universal() && sh.handle.scope().accepts(language))
+            .any(|sh| sh.root_uri.as_ref() != Some(&uri));
+        if needs_restart {
             tracing::info!(
-                "Restarting {} LSP server with new root: {}",
+                "{} LSP server runs on another root; it needs a restart on {}",
                 language,
                 uri.as_str()
             );
-            self.shutdown_server(language);
-            // The server will be respawned on next request with the new root
-            return true;
         }
-        false
+        needs_restart
+    }
+
+    /// Stop this language's servers and start them again, picking up the
+    /// root set by [`Self::set_language_root_uri`].
+    ///
+    /// Unlike [`Self::shutdown_server`] this is not a user "stop": the
+    /// language is not marked disabled, so the new servers start and later
+    /// requests keep reaching them. Returns true if a server was started.
+    pub fn restart_on_new_root(&mut self, language: &str, file_path: Option<&Path>) -> bool {
+        self.stop_language_handles(language);
+        self.force_spawn(language, file_path).is_some()
+    }
+
+    /// Remove and shut down every non-universal server for `language`,
+    /// leaving the language's enabled/disabled state untouched.
+    fn stop_language_handles(&mut self, language: &str) {
+        let mut i = 0;
+        while i < self.handles.len() {
+            if !self.handles[i].handle.scope().is_universal()
+                && self.handles[i].handle.scope().accepts(language)
+            {
+                let sh = self.handles.remove(i);
+                fire_and_forget(sh.handle.shutdown());
+            } else {
+                i += 1;
+            }
+        }
     }
 
     /// Resolve the root URI for a language, using root_markers for detection.
@@ -1311,9 +1343,10 @@ impl LspManager {
             ) {
                 Ok(handle) => {
                     let effective_root = self.resolve_root_uri(language, file_path);
-                    if let Err(e) =
-                        handle.initialize(effective_root, config.initialization_options.clone())
-                    {
+                    if let Err(e) = handle.initialize(
+                        effective_root.clone(),
+                        config.initialization_options.clone(),
+                    ) {
                         tracing::error!(
                             "Failed to send initialize command for {} ({}): {}",
                             language,
@@ -1334,6 +1367,7 @@ impl LspManager {
                         handle,
                         feature_filter: config.feature_filter(),
                         capabilities: ServerCapabilitySummary::default(),
+                        root_uri: effective_root,
                     });
                 }
                 Err(e) => {
@@ -1433,9 +1467,10 @@ impl LspManager {
                             path_to_uri(self.filesystem().style(), &root)
                         })
                         .or_else(|| self.root_uri.clone());
-                    if let Err(e) =
-                        handle.initialize(effective_root, config.initialization_options.clone())
-                    {
+                    if let Err(e) = handle.initialize(
+                        effective_root.clone(),
+                        config.initialization_options.clone(),
+                    ) {
                         tracing::error!(
                             "Failed to initialize universal LSP server '{}': {}",
                             server_name,
@@ -1452,6 +1487,7 @@ impl LspManager {
                         handle,
                         feature_filter: config.feature_filter(),
                         capabilities: ServerCapabilitySummary::default(),
+                        root_uri: effective_root,
                     });
                 }
                 Err(e) => {
@@ -1628,19 +1664,7 @@ impl LspManager {
         self.allowed_languages.insert(language.to_string());
 
         // Remove existing handles for this language (non-universal)
-        {
-            let mut i = 0;
-            while i < self.handles.len() {
-                if !self.handles[i].handle.scope().is_universal()
-                    && self.handles[i].handle.scope().accepts(language)
-                {
-                    let sh = self.handles.remove(i);
-                    fire_and_forget(sh.handle.shutdown());
-                } else {
-                    i += 1;
-                }
-            }
-        }
+        self.stop_language_handles(language);
 
         // Spawn new server (bypassing auto_start for user-initiated restart)
         if self.force_spawn(language, file_path).is_some() {
@@ -1760,9 +1784,10 @@ impl LspManager {
                 } else {
                     self.resolve_root_uri(language, file_path)
                 };
-                if let Err(e) =
-                    handle.initialize(effective_root, config.initialization_options.clone())
-                {
+                if let Err(e) = handle.initialize(
+                    effective_root.clone(),
+                    config.initialization_options.clone(),
+                ) {
                     let message = format!(
                         "Failed to initialize LSP server '{}' for {}: {}",
                         server_name, language, e
@@ -1776,6 +1801,7 @@ impl LspManager {
                     handle,
                     feature_filter: config.feature_filter(),
                     capabilities: ServerCapabilitySummary::default(),
+                    root_uri: effective_root,
                 };
 
                 self.handles.push(sh);
@@ -2111,6 +2137,74 @@ mod tests {
         // must no longer short-circuit to Disabled).
         manager.set_globally_enabled(true);
         assert_ne!(manager.try_spawn("rust", None), LspSpawnResult::Disabled);
+    }
+
+    /// A manager with one auto-started csharp "server" (`cat`, which just
+    /// swallows the initialize request) already running on `root`.
+    #[cfg(unix)]
+    fn manager_with_csharp_server_on(
+        root: &Uri,
+    ) -> (crate::services::runtime::LiveRuntime, LspManager) {
+        let rt = crate::services::runtime::LiveRuntime::multi_thread("lsp-test", 1).unwrap();
+        let mut manager = LspManager::new(fresh_core::WindowId(1), None);
+        manager.set_runtime(rt.clone(), AsyncBridge::new());
+        manager.set_language_config(
+            "csharp".to_string(),
+            LspServerConfig {
+                enabled: true,
+                command: "cat".to_string(),
+                args: Some(vec![]),
+                process_limits: crate::services::process_limits::ProcessLimits::unlimited(),
+                auto_start: true,
+                initialization_options: None,
+                env: Default::default(),
+                language_id_overrides: Default::default(),
+                name: None,
+                only_features: None,
+                except_features: None,
+                root_markers: Default::default(),
+            },
+        );
+        // No running server yet: recording the root needs no restart.
+        assert!(!manager.set_language_root_uri("csharp", root.clone()));
+        assert!(manager.force_spawn("csharp", None).is_some());
+        (rt, manager)
+    }
+
+    /// The C# plugin sets the project root on every file open, usually to the
+    /// root the server was just started with. That used to go through the
+    /// user "Stop LSP" path, leaving C# disabled until a manual restart, so
+    /// hover and completion silently did nothing.
+    #[cfg(unix)]
+    #[test]
+    fn setting_the_running_root_again_keeps_the_server() {
+        let root: Uri = "file:///work/project".parse().unwrap();
+        let (_rt, mut manager) = manager_with_csharp_server_on(&root);
+
+        assert!(!manager.set_language_root_uri("csharp", root.clone()));
+
+        assert!(
+            manager.force_spawn("csharp", None).is_some(),
+            "the C# server must still be running, not disabled"
+        );
+        assert_eq!(manager.handles.len(), 1);
+    }
+
+    /// A real root change restarts the server on the new root and leaves the
+    /// language enabled.
+    #[cfg(unix)]
+    #[test]
+    fn changing_the_root_restarts_on_the_new_root() {
+        let old_root: Uri = "file:///work/project".parse().unwrap();
+        let new_root: Uri = "file:///work/project/src/App".parse().unwrap();
+        let (_rt, mut manager) = manager_with_csharp_server_on(&old_root);
+
+        assert!(manager.set_language_root_uri("csharp", new_root.clone()));
+        assert!(manager.restart_on_new_root("csharp", None));
+
+        assert!(!manager.disabled_languages.contains("csharp"));
+        assert_eq!(manager.handles.len(), 1);
+        assert_eq!(manager.handles[0].root_uri.as_ref(), Some(&new_root));
     }
 
     #[test]
