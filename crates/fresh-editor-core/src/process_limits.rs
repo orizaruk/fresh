@@ -1,7 +1,8 @@
 /// Process resource limiting infrastructure
 ///
 /// Provides cross-platform support for limiting memory and CPU usage of spawned processes.
-/// On Linux, uses user-delegated cgroups v2 if available, otherwise falls back to setrlimit.
+/// On Linux, uses user-delegated cgroups v2 if available, otherwise falls back to
+/// `setrlimit(RLIMIT_DATA)`, which caps memory a process can fill, not address space.
 /// Memory and CPU limits are decoupled - memory can work without CPU delegation.
 // Re-export the type from the shared types module
 pub use crate::types::ProcessLimits;
@@ -178,7 +179,8 @@ impl ProcessLimits {
             }
         }
 
-        // Fall back to setrlimit for memory if cgroup didn't work.
+        // Fall back to a data-size rlimit for memory if cgroup didn't work
+        // (see `apply_memory_limit_setrlimit` for why not address space).
         //
         // Note: `pre_exec` runs in the forked child between fork and exec, so
         // it must only use async-signal-safe operations.  `setrlimit` itself
@@ -196,7 +198,7 @@ impl ProcessLimits {
                     Ok(())
                 });
             }
-            memory_method = "setrlimit";
+            memory_method = "rlimit data";
         }
 
         tracing::info!(
@@ -346,17 +348,29 @@ impl SystemResources {
     }
 }
 
-/// Apply memory limit via setrlimit (fallback method)
+/// Cap the memory a process can fill at `bytes` (the fallback when no cgroup
+/// is available).
+///
+/// The limit is `RLIMIT_DATA`, not `RLIMIT_AS`. Address space is not memory:
+/// .NET, the JVM, Go and V8 reserve large ranges up front with nothing
+/// behind them (`PROT_NONE`), and an address-space cap counts every byte of
+/// those. csharp-ls under the default 50% sat at 99.98% of its address space
+/// while using a fraction of that, then crashed with OutOfMemoryException
+/// the next time it started a thread. Since Linux 4.7 `RLIMIT_DATA` counts
+/// private writable mappings: a reservation counts once it is made writable,
+/// which is when it can hold memory, and heaps, malloc arenas and thread
+/// stacks count as before. (Before 4.7 it limits only `brk`, which is
+/// weaker but never breaks a server.)
+///
+/// Runs in `pre_exec`, between fork and exec: it makes the one syscall and
+/// allocates nothing, not even for the error.
 #[cfg(target_os = "linux")]
-fn apply_memory_limit_setrlimit(bytes: u64) -> io::Result<()> {
+fn apply_memory_limit_setrlimit(bytes: u64) -> nix::Result<()> {
     use nix::sys::resource::{setrlimit, Resource};
 
-    // Set RLIMIT_AS (address space / virtual memory limit)
-    // On 32-bit platforms, rlim_t is u32, so we need to convert carefully.
-    // If bytes exceeds what rlim_t can represent, clamp to rlim_t::MAX.
-    let limit = bytes as nix::libc::rlim_t;
-    setrlimit(Resource::RLIMIT_AS, limit, limit)
-        .map_err(|e| io::Error::other(format!("setrlimit AS failed: {}", e)))
+    // On 32-bit platforms rlim_t is u32: clamp rather than wrap.
+    let limit = nix::libc::rlim_t::try_from(bytes).unwrap_or(nix::libc::rlim_t::MAX);
+    setrlimit(Resource::RLIMIT_DATA, limit, limit)
 }
 
 #[cfg(test)]
