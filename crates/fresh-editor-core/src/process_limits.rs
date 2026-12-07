@@ -533,4 +533,93 @@ mod tests {
             println!("⊘ No user cgroup available for testing");
         }
     }
+    /// Env var that turns [`memory_limit_child_probe`] on: `reserve:<bytes>`
+    /// maps that much unbacked (`PROT_NONE`) address space, `writable:<bytes>`
+    /// maps that much read-write memory. Either way nothing is touched.
+    #[cfg(target_os = "linux")]
+    const PROBE_ENV: &str = "FRESH_MEMORY_LIMIT_PROBE";
+
+    /// Not a test of its own: the child half of the memory-limit tests below,
+    /// which re-run this binary with the limit applied. Exits 0 if the mapping
+    /// succeeded and 3 if the limit refused it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "run as a child process by the memory-limit tests"]
+    fn memory_limit_child_probe() {
+        let Ok(spec) = std::env::var(PROBE_ENV) else {
+            return;
+        };
+        let (kind, bytes) = spec.split_once(':').expect("kind:bytes");
+        let len: usize = bytes.parse().expect("byte count");
+        let prot = match kind {
+            "reserve" => libc::PROT_NONE,
+            "writable" => libc::PROT_READ | libc::PROT_WRITE,
+            other => panic!("unknown probe {other}"),
+        };
+        // SAFETY: a fresh anonymous private mapping, never dereferenced.
+        let addr = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                len,
+                prot,
+                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE,
+                -1,
+                0,
+            )
+        };
+        std::process::exit(if addr == libc::MAP_FAILED { 3 } else { 0 });
+    }
+
+    /// Run [`memory_limit_child_probe`] in a child with Fresh's fallback
+    /// memory limit of `limit` bytes applied, the way a language server is
+    /// spawned. True if the child's mapping succeeded.
+    #[cfg(target_os = "linux")]
+    fn mapping_fits_under_memory_limit(limit: u64, probe: &str) -> bool {
+        use std::os::unix::process::CommandExt;
+        let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+        cmd.args(["memory_limit_child_probe", "--ignored", "--nocapture"])
+            .env(PROBE_ENV, probe)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        // SAFETY: the same single setrlimit call the editor makes in its
+        // own pre_exec.
+        unsafe {
+            cmd.pre_exec(move || {
+                #[allow(clippy::let_underscore_must_use)]
+                let _ = apply_memory_limit_setrlimit(limit);
+                Ok(())
+            });
+        }
+        match cmd.status().unwrap().code() {
+            Some(0) => true,
+            Some(3) => false,
+            other => panic!("memory-limit probe exited with {other:?}"),
+        }
+    }
+
+    /// .NET, the JVM, Go and V8 reserve large ranges of address space up
+    /// front, with no memory behind them. The limit used to cap address
+    /// space, so csharp-ls under the default 50% sat at 99.98% of it while
+    /// using a fraction of that, and crashed with OutOfMemoryException the
+    /// next time it started a thread. A reservation must not count.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_large_unbacked_reservation_fits_under_the_memory_limit() {
+        const LIMIT: u64 = 256 << 20;
+        assert!(
+            mapping_fits_under_memory_limit(LIMIT, &format!("reserve:{}", 2u64 << 30)),
+            "a 2 GiB PROT_NONE reservation must fit under a 256 MiB memory limit"
+        );
+    }
+
+    /// Memory a server can actually fill is still capped.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn writable_memory_over_the_limit_is_still_refused() {
+        const LIMIT: u64 = 256 << 20;
+        assert!(
+            !mapping_fits_under_memory_limit(LIMIT, &format!("writable:{}", 512u64 << 20)),
+            "512 MiB of writable memory must be refused under a 256 MiB limit"
+        );
+    }
 }
