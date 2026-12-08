@@ -16,7 +16,7 @@ use fresh_i18n::t;
 use std::io;
 use std::time::{Duration, Instant};
 
-use crate::app::window::LspCompletionCandidate;
+use crate::app::window::{CompletionTrigger, LspCompletionCandidate};
 use crate::model::event::{BufferId, Event};
 use crate::primitives::word_navigation::{find_word_end, find_word_start};
 use crate::view::prompt::{Prompt, PromptType};
@@ -649,7 +649,7 @@ impl Editor {
 
     /// Request LSP completion at current cursor position.
     /// Sends completion requests to all eligible servers for merged results.
-    pub(crate) fn request_completion(&mut self) {
+    pub(crate) fn request_completion(&mut self, trigger: CompletionTrigger) {
         // A new completion request starts a fresh batch. Cancel any
         // previous in-flight completion requests so their late responses
         // are ignored (handle_completion_response drops responses whose
@@ -730,9 +730,9 @@ impl Editor {
         self.active_window_mut().next_lsp_request_id = base_request_id + results.len() as u64;
 
         if !sent_ids.is_empty() {
-            self.active_window_mut()
-                .pending_completion_requests
-                .extend(sent_ids);
+            let window = self.active_window_mut();
+            window.pending_completion_requests.extend(sent_ids);
+            window.pending_completion_trigger = trigger;
         } else {
             // No LSP servers available — show buffer-word completions as popup.
             self.show_buffer_word_completion_popup();
@@ -814,7 +814,7 @@ impl Editor {
             );
             // Cancel any pending scheduled trigger
             self.active_window_mut().scheduled_completion_trigger = None;
-            self.request_completion();
+            self.request_completion(CompletionTrigger::Automatic);
             return;
         }
 

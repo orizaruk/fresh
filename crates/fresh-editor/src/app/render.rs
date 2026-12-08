@@ -873,11 +873,7 @@ impl Editor {
         // and the fold's text pass is a read. The `BodyState` is the frame's:
         // whether the active pane shows a caret is decided once, here, and
         // the content pass below reads it.
-        let lsp_waiting = !self.active_window().pending_completion_requests.is_empty()
-            || self
-                .active_window()
-                .pending_goto_definition_request
-                .is_some();
+        let lsp_waiting = self.active_window().is_awaiting_requested_lsp_response();
         let hide_cursor = self.hide_cursor();
         let body_state = crate::app::shell_host::BodyState {
             lsp_waiting,

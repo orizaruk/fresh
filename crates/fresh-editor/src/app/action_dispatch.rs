@@ -841,7 +841,7 @@ impl Editor {
                 );
             }
             Action::LspCompletion => {
-                self.request_completion();
+                self.request_completion(crate::app::window::CompletionTrigger::Explicit);
             }
             Action::DabbrevExpand => {
                 if self.refuse_if_editing_disabled() {

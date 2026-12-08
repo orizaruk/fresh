@@ -870,6 +870,104 @@ fn test_lsp_waiting_indicator() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// An editor wired to a language server that answers `initialize` and nothing
+/// else, so any completion request stays in flight for the rest of the test.
+/// Returns once the server has the document open, with the cursor at the end
+/// of the empty, indented second line.
+fn harness_with_unanswering_lsp(
+    temp_dir: &std::path::Path,
+    log_file: &std::path::Path,
+    auto_show: bool,
+) -> anyhow::Result<EditorTestHarness> {
+    let test_file = temp_dir.join("test.rs");
+    std::fs::write(&test_file, "fn main() {\n    \n}\n")?;
+
+    let mut config = fresh::config::Config::default();
+    config.editor.completion_popup_auto_show = auto_show;
+    config.editor.quick_suggestions = true;
+    config.editor.quick_suggestions_delay_ms = 0;
+    config.lsp.insert(
+        "rust".to_string(),
+        fresh::types::LspLanguageConfig::Multi(vec![fresh::services::lsp::LspServerConfig {
+            command: FakeLspServer::blocking_script_path(temp_dir)
+                .to_string_lossy()
+                .to_string(),
+            args: Some(vec![log_file.to_string_lossy().to_string()]),
+            enabled: true,
+            auto_start: true,
+            process_limits: fresh::services::process_limits::ProcessLimits::default(),
+            initialization_options: None,
+            env: Default::default(),
+            language_id_overrides: Default::default(),
+            root_markers: Default::default(),
+            name: None,
+            only_features: None,
+            except_features: None,
+        }]),
+    );
+
+    let mut harness =
+        EditorTestHarness::with_config_and_working_dir(80, 24, config, temp_dir.to_path_buf())?;
+    harness.open_file(&test_file)?;
+    harness.wait_until(|_| {
+        std::fs::read_to_string(log_file)
+            .unwrap_or_default()
+            .contains("textDocument/didOpen")
+    })?;
+
+    harness.send_key(KeyCode::Down, KeyModifiers::NONE)?;
+    harness.send_key(KeyCode::End, KeyModifiers::NONE)?;
+    harness.render()?;
+    Ok(harness)
+}
+
+/// Completion the user asks for (Ctrl+Space) marks the cursor cell with `⋯`
+/// until the server answers, so a slow server reads as busy, not ignored.
+#[test]
+#[cfg_attr(target_os = "windows", ignore)] // Uses Bash-based fake LSP server
+fn test_explicit_completion_marks_cursor_while_waiting() -> anyhow::Result<()> {
+    let temp_dir = tempfile::tempdir()?;
+    let _fake_server = FakeLspServer::spawn_blocking(temp_dir.path())?;
+    let log_file = temp_dir.path().join("explicit_completion_log.txt");
+    let mut harness = harness_with_unanswering_lsp(temp_dir.path(), &log_file, false)?;
+
+    harness.send_key(KeyCode::Char(' '), KeyModifiers::CONTROL)?;
+    harness.wait_until(|h| h.screen_to_string().contains("    ⋯"))?;
+    Ok(())
+}
+
+/// Completion fired by typing (quick suggestions) is background work the user
+/// never asked for: the cursor cell must keep showing the cursor, not flash
+/// `⋯` after every keystroke while the server works.
+#[test]
+#[cfg_attr(target_os = "windows", ignore)] // Uses Bash-based fake LSP server
+fn test_typing_triggered_completion_leaves_cursor_unmarked() -> anyhow::Result<()> {
+    let temp_dir = tempfile::tempdir()?;
+    let _fake_server = FakeLspServer::spawn_blocking(temp_dir.path())?;
+    let log_file = temp_dir.path().join("typing_completion_log.txt");
+    let mut harness = harness_with_unanswering_lsp(temp_dir.path(), &log_file, true)?;
+
+    harness.send_key(KeyCode::Char('p'), KeyModifiers::NONE)?;
+    // The request is in flight once the server has read it; it never answers.
+    harness.wait_until(|_| {
+        std::fs::read_to_string(&log_file)
+            .unwrap_or_default()
+            .contains("textDocument/completion")
+    })?;
+    harness.render()?;
+
+    let screen = harness.screen_to_string();
+    let typed_row = screen
+        .lines()
+        .find(|line| line.contains("    p"))
+        .unwrap_or_else(|| panic!("typed line not on screen:\n{screen}"));
+    assert!(
+        !typed_row.contains('⋯'),
+        "cursor cell shows the LSP-waiting mark for a completion the user did not ask for:\n{screen}"
+    );
+    Ok(())
+}
+
 /// Ensure semantic tokens respect buffer versions.
 #[test]
 #[cfg_attr(

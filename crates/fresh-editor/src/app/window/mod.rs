@@ -425,6 +425,15 @@ impl LspCompletionCandidate {
     }
 }
 
+/// What sent a completion request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompletionTrigger {
+    /// The user invoked completion (Ctrl+Space) and is waiting for the list.
+    Explicit,
+    /// Typing fired it: a trigger character or quick suggestions.
+    Automatic,
+}
+
 /// A file a workspace listed that exists but failed to open on restore —
 /// see [`Window::unopened_files`].
 #[derive(Debug, Clone)]
@@ -610,6 +619,11 @@ pub struct Window {
     /// map is what tells a response which server produced it — the
     /// candidates it carries are only resolvable against that server.
     pub pending_completion_requests: std::collections::HashMap<u64, u64>,
+
+    /// What sent the requests in `pending_completion_requests`. Every new
+    /// completion request cancels the previous batch, so one value covers
+    /// the whole batch.
+    pub pending_completion_trigger: CompletionTrigger,
 
     /// Original LSP completion candidates (for type-to-filter), merged
     /// from every server that answered.
@@ -1707,6 +1721,16 @@ impl Window {
             || self.pending_goto_definition_request.is_some()
     }
 
+    /// True while the user is waiting on a language-server answer they asked
+    /// for: a go-to-definition, or a completion they invoked. Completion
+    /// fired by typing is left out — it runs after nearly every keystroke,
+    /// and marking the cursor for it makes the cursor flicker while typing.
+    pub fn is_awaiting_requested_lsp_response(&self) -> bool {
+        let completion = !self.pending_completion_requests.is_empty()
+            && self.pending_completion_trigger == CompletionTrigger::Explicit;
+        completion || self.pending_goto_definition_request.is_some()
+    }
+
     /// Cancel any in-flight LSP requests on this window. Called when
     /// the user does something that would make the response stale
     /// (cursor movement, text edit, scroll). Drains the pending
@@ -2639,6 +2663,7 @@ impl Window {
             bridge,
             next_lsp_request_id: 0,
             pending_completion_requests: std::collections::HashMap::new(),
+            pending_completion_trigger: CompletionTrigger::Automatic,
             completion_items: None,
             completion_responses: 0,
             completion_popup_lsp_items: Vec::new(),

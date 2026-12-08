@@ -524,11 +524,17 @@ done
     /// but then blocks forever on all other requests without responding.
     /// This is useful for testing that the editor UI remains responsive even
     /// when the LSP server is completely stuck.
+    ///
+    /// Given a file path as its first argument, the script appends the method
+    /// of every message it receives to that file, one per line, so a test can
+    /// wait until a request has reached the server.
     pub fn spawn_blocking(dir: &std::path::Path) -> anyhow::Result<Self> {
         let (stop_tx, stop_rx) = mpsc::channel();
 
         // Create a Bash script that acts as a fake LSP server that blocks forever
         let script = r#"#!/bin/bash
+
+LOG_FILE="$1"
 
 # Function to read a message
 read_message() {
@@ -572,6 +578,10 @@ while true; do
     # Extract method from JSON
     method=$(echo "$msg" | grep -o '"method":"[^"]*"' | cut -d'"' -f4)
     msg_id=$(echo "$msg" | grep -o '"id":[0-9]*' | cut -d':' -f2)
+
+    if [ -n "$LOG_FILE" ] && [ -n "$method" ]; then
+        echo "$method" >> "$LOG_FILE"
+    fi
 
     case "$method" in
         "initialize")

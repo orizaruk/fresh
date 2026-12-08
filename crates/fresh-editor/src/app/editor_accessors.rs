@@ -1585,7 +1585,7 @@ impl Editor {
         }
 
         // Trigger the completion request
-        self.request_completion();
+        self.request_completion(crate::app::window::CompletionTrigger::Automatic);
 
         true
     }
